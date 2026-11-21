@@ -8,6 +8,9 @@ import {
   DEFAULT_CRITERIA,
   categoryLabel,
   check,
+  signal,
+  SIGNAL_STYLE,
+  SOLD_CAP,
   inScope,
   compact,
   dedupe,
@@ -22,7 +25,7 @@ const STORE_KEY = "shopee-radar:v1";
 const FORM_OPEN_KEY = "shopee-radar:form-open";
 
 type Tab = "lolos" | "hampir" | "semua";
-type SortKey = "score" | "ageMonths" | "sold30" | "soldTotal" | "price" | "commission" | "commissionPerSale" | "rating" | "momentum";
+type SortKey = "score" | "ageMonths" | "sold30" | "soldTotal" | "price" | "commission" | "commissionPerSale" | "rating" | "momentum" | "accel";
 
 function loadStored(): { products?: Product[]; criteria?: Partial<Criteria> } {
   try {
@@ -104,7 +107,7 @@ export default function Dashboard() {
   }
 
   const rows = useMemo(
-    () => products.filter((p) => inScope(p, criteria)).map((p) => ({ ...p, check: check(p, criteria) })),
+    () => products.filter((p) => inScope(p, criteria)).map((p) => ({ ...p, check: check(p, criteria), signal: signal(p) })),
     [products, criteria],
   );
 
@@ -130,8 +133,10 @@ export default function Dashboard() {
       .filter((r) => (tab === "lolos" ? r.check.score === 3 : tab === "hampir" ? r.check.score === 2 : true))
       .filter((r) => !needle || r.name.toLowerCase().includes(needle) || r.shopName.toLowerCase().includes(needle))
       .sort((a, b) => {
-        const va = sort.key === "score" ? a.check.score * 1e9 + a.commissionPerSale : a[sort.key];
-        const vb = sort.key === "score" ? b.check.score * 1e9 + b.commissionPerSale : b[sort.key];
+        const val = (r: typeof a) =>
+          sort.key === "score" ? r.check.score * 1e9 + r.commissionPerSale : sort.key === "accel" ? r.signal.accel : r[sort.key];
+        const va = val(a);
+        const vb = val(b);
         return (va - vb) * sort.dir;
       });
   }, [rows, tab, q, sort]);
@@ -420,7 +425,7 @@ export default function Dashboard() {
             </div>
             {/* Tabel punya area scroll sendiri agar baris judul kolom bisa menempel (sticky) di atas. */}
             <div className="max-h-[calc(100vh-7rem)] overflow-auto">
-              <table className="w-full min-w-[1000px] text-sm">
+              <table className="w-full min-w-[1100px] text-sm">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500 shadow-[inset_0_-1px_0_var(--color-slate-200)]">
                   <tr>
                     <th className="px-4 py-2.5 font-medium">Produk</th>
@@ -429,6 +434,7 @@ export default function Dashboard() {
                     <Th k="sold30" sort={sort} onSort={toggleSort}>30 hari</Th>
                     <Th k="soldTotal" sort={sort} onSort={toggleSort}>Total</Th>
                     <Th k="momentum" sort={sort} onSort={toggleSort}>Momentum</Th>
+                    <Th k="accel" sort={sort} onSort={toggleSort}>Sinyal</Th>
                     <Th k="price" sort={sort} onSort={toggleSort}>Harga</Th>
                     <Th k="commission" sort={sort} onSort={toggleSort}>Komisi</Th>
                     <Th k="commissionPerSale" sort={sort} onSort={toggleSort}>Rp/penjualan</Th>
@@ -476,8 +482,14 @@ export default function Dashboard() {
                           <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-100">
                             <div className="h-full rounded-full bg-orange-400" style={{ width: `${r.momentum * 100}%` }} />
                           </div>
-                          <span className="text-[11px] tabular-nums text-slate-500">{Math.round(r.momentum * 100)}%</span>
+                          <span className="text-[11px] tabular-nums text-slate-500" title={r.soldTotal >= SOLD_CAP ? "Total terjual dibatasi Shopee di 10rb+, jadi momentum sebenarnya lebih kecil." : undefined}>
+                            {r.soldTotal >= SOLD_CAP ? "≤" : ""}{Math.round(r.momentum * 100)}%
+                          </span>
                         </div>
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap" title={r.signal.note}>
+                        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${SIGNAL_STYLE[r.signal.key]}`}>{r.signal.label}</span>
+                        {r.signal.accelText && <div className="mt-0.5 text-[11px] tabular-nums text-slate-400">{r.signal.accelText}</div>}
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap tabular-nums">
                         <div>{rupiah(r.price)}</div>
@@ -500,7 +512,7 @@ export default function Dashboard() {
                   ))}
                   {visible.length === 0 && (
                     <tr>
-                      <td colSpan={11} className="px-4 py-10 text-center text-sm text-slate-500">
+                      <td colSpan={12} className="px-4 py-10 text-center text-sm text-slate-500">
                         Tidak ada produk di tab ini.
                       </td>
                     </tr>
@@ -509,7 +521,7 @@ export default function Dashboard() {
               </table>
             </div>
             <div className="border-t border-slate-200 px-4 py-2.5 text-[11px] text-slate-400">
-              Momentum = terjual 30 hari ÷ total terjual. Makin tinggi, makin besar porsi penjualan yang terjadi bulan ini. U/T/K = Umur / Terjual / Komisi.
+              Momentum = terjual 30 hari ÷ total terjual. Makin tinggi, makin besar porsi penjualan yang terjadi bulan ini. Sinyal = terjual 30 hari dibanding rata-rata per bulan sejak produk dibuat (×2 = dua kali lebih laris dari biasanya). Angka Shopee dibulatkan (mis. 6RB+) dan total dibatasi di 10RB+, jadi sinyal dihitung sebagai rentang; produk dengan total 10RB+ ditandai “Laris lama”. Arahkan kursor ke sinyal untuk detailnya. U/T/K = Umur / Terjual / Komisi.
             </div>
           </section>
         </>

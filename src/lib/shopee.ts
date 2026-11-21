@@ -273,15 +273,88 @@ export function formatDate(epoch: number): string {
 export function toCsv(rows: (Product & { check: Check })[]): string {
   const head = [
     "item_id", "nama", "toko", "lokasi", "dibuat", "umur_bulan", "terjual_30h", "terjual_total",
-    "harga", "komisi_persen", "komisi_per_penjualan", "rating", "lolos_kriteria", "link_produk", "link_affiliate",
+    "harga", "komisi_persen", "komisi_per_penjualan", "rating", "momentum_persen", "sinyal", "akselerasi", "lolos_kriteria", "link_produk", "link_affiliate",
   ];
   const esc = (v: unknown) => `"${String(v).replace(/"/g, '""')}"`;
   const lines = rows.map((r) =>
     [
       r.id, r.name, r.shopName, r.shopLocation, new Date(r.createdAt * 1000).toISOString().slice(0, 10),
       r.ageMonths.toFixed(1), r.sold30, r.soldTotal, r.price, r.commission, r.commissionPerSale,
-      r.rating.toFixed(2), `${r.check.score}/3`, r.productLink, r.affiliateLink,
+      r.rating.toFixed(2), Math.round(r.momentum * 100), signal(r).label, signal(r).accelText, `${r.check.score}/3`, r.productLink, r.affiliateLink,
     ].map(esc).join(","),
   );
   return [head.join(","), ...lines].join("\n");
+}
+
+/**
+ * Shopee membulatkan angka terjual: di atas 1.000 dibulatkan ke bawah per ribuan ("6RB+" = 6.000–6.999),
+ * dan dibatasi di 10.000 ("10RB+" = 10.000 atau lebih). Fungsi ini memberi rentang nilai sebenarnya.
+ */
+export const SOLD_CAP = 10000;
+export function soldRange(n: number): [number, number] {
+  if (n >= SOLD_CAP) return [n, Infinity];
+  if (n >= 1000 && n % 1000 === 0) return [n, n + 999];
+  return [n, n];
+}
+
+/**
+ * Sinyal momentum yang memperhitungkan umur produk.
+ * Akselerasi = terjual 30 hari ÷ rata-rata terjual per bulan sejak produk dibuat.
+ *   > 1 → bulan ini lebih laris dari biasanya (sedang naik), ≈ 1 → stabil, < 1 → melambat.
+ * Karena angka Shopee dibulatkan, akselerasi dihitung sebagai rentang [min, maks] dan label hanya
+ * diberikan bila seluruh rentang mendukungnya (konservatif). Produk < 1 bulan belum bisa dibandingkan.
+ */
+export type SignalKey = "meledak" | "naik" | "stabil" | "melambat" | "lewat" | "mapan" | "baru" | "na";
+export type Signal = { key: SignalKey; label: string; accel: number; accelText: string; note: string };
+
+export const SIGNAL_STYLE: Record<SignalKey, string> = {
+  meledak: "bg-emerald-600 text-white",
+  naik: "bg-emerald-100 text-emerald-800",
+  stabil: "bg-slate-100 text-slate-700",
+  melambat: "bg-amber-100 text-amber-800",
+  lewat: "bg-red-100 text-red-700",
+  mapan: "bg-violet-100 text-violet-800",
+  baru: "bg-sky-100 text-sky-800",
+  na: "bg-slate-50 text-slate-400",
+};
+
+const LABELS: Record<SignalKey, string> = {
+  meledak: "Naik daun", naik: "Naik", stabil: "Stabil", melambat: "Melambat", lewat: "Lewat tren",
+  mapan: "Laris lama", baru: "Baru", na: "—",
+};
+
+const fmt = (n: number) => (Number.isFinite(n) ? Math.round(n).toLocaleString("id-ID") : "∞");
+const fmtX = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1));
+
+export function signal(p: Pick<Product, "ageMonths" | "sold30" | "soldTotal">): Signal {
+  const age = p.ageMonths; // bisa null untuk data lama (Infinity tidak tersimpan di JSON)
+  const mk = (key: SignalKey, accel: number, accelText: string, note: string): Signal => ({ key, label: LABELS[key], accel, accelText, note });
+  if (age == null || !Number.isFinite(age) || age <= 0 || p.soldTotal <= 0) {
+    return mk("na", -1, "", "Umur atau total terjual tidak diketahui.");
+  }
+  const [s30lo, s30hi] = soldRange(p.sold30);
+  const [totLo, totHi] = soldRange(p.soldTotal);
+  if (age < 1) {
+    const days = Math.max(1, Math.round(age * MONTH_DAYS));
+    return mk("baru", -0.5, "", `Baru ${days} hari, belum bisa dibandingkan. Laju ≈ ${fmt((totLo / days) * MONTH_DAYS)}+ terjual/bulan.`);
+  }
+  // Rentang akselerasi: paling kecil = 30 hari terendah ÷ rata-rata tertinggi, dan sebaliknya.
+  const lo = s30lo / (Math.max(totHi, s30lo) / age);
+  const hi = Math.min(s30hi, totHi) / (totLo / age);
+  const avgText = totHi === totLo ? fmt(totLo / age) : `${fmt(totLo / age)}–${fmt(totHi / age)}`;
+  const base = `30 hari terakhir ${fmt(s30lo)}${s30hi > s30lo ? "+" : ""} terjual; rata-rata ${avgText}/bulan selama ${age.toFixed(1)} bulan`;
+
+  if (totHi === Infinity) {
+    // Total mentok di 10RB+: rata-rata bulanan sebenarnya tidak diketahui (hanya batas bawah).
+    if (hi < 0.8) return mk(hi < 0.4 ? "lewat" : "melambat", hi, `≤×${fmtX(hi)}`, `${base}. Total di atas 10rb (dibatasi Shopee), jadi akselerasi paling tinggi ×${fmtX(hi)}.`);
+    return mk("mapan", 0.9, "10rb+", `${base}. Total terjual sudah di atas 10rb (Shopee membatasi angkanya), jadi naik/turunnya tidak bisa dihitung. Produk terbukti laris dalam jangka panjang.`);
+  }
+  const accelText = Math.abs(hi - lo) < 0.15 ? `×${fmtX(lo)}` : `×${fmtX(lo)}–${fmtX(hi)}`;
+  const note = `${base} (${accelText.replace("×", "akselerasi ×")}).`;
+  // Label hanya bila seluruh rentang setuju; selain itu dianggap stabil/tidak pasti.
+  if (lo >= 2) return mk("meledak", lo, accelText, note);
+  if (lo >= 1.2) return mk("naik", lo, accelText, note);
+  if (hi < 0.4) return mk("lewat", hi, accelText, note);
+  if (hi < 0.8) return mk("melambat", hi, accelText, note);
+  return mk("stabil", (lo + hi) / 2, accelText, note);
 }
