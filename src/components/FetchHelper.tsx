@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { DEFAULT_PARAMS, buildSnippet, paramsFromUrl, type FetchParams } from "@/lib/fetcher";
+import { DEFAULT_PARAMS, buildSnippet, paramsFor, paramsFromUrl, type FetchParams } from "@/lib/fetcher";
+import { CATEGORY_NAMES, LIST_TYPES } from "@/lib/shopee";
 
 export default function FetchHelper() {
   const [open, setOpen] = useState(true);
@@ -12,6 +13,7 @@ export default function FetchHelper() {
   const [pageLimit, setPageLimit] = useState(500);
   const [copied, setCopied] = useState(false);
 
+  const listType = params.list_type ?? "0";
   const snippet = useMemo(() => buildSnippet(params, target, pageLimit), [params, target, pageLimit]);
 
   function applyUrl(v: string) {
@@ -53,9 +55,41 @@ export default function FetchHelper() {
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-slate-600">ID kategori (match_id)</span>
-                <input value={params.match_id ?? ""} onChange={(e) => setParams({ ...params, match_id: e.target.value })} className="input" />
+                <span className="text-xs font-medium text-slate-600">Daftar</span>
+                <select
+                  value={listType}
+                  onChange={(e) => setParams(paramsFor(e.target.value, params.match_id || "100633", params.sort_type || "1"))}
+                  className="input"
+                >
+                  {Object.entries(LIST_TYPES).map(([v, label]) => (
+                    <option key={v} value={v}>{label}</option>
+                  ))}
+                  {!(listType in LIST_TYPES) && <option value={listType}>list_type {listType}</option>}
+                </select>
               </label>
+              {listType === "3" && (
+                <label className="col-span-2 flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-slate-600">Kategori (match_id)</span>
+                  <div className="flex gap-2">
+                    <select
+                      value={params.match_id && params.match_id in CATEGORY_NAMES ? params.match_id : ""}
+                      onChange={(e) => e.target.value && setParams({ ...params, match_id: e.target.value })}
+                      className="input flex-1"
+                    >
+                      {Object.entries(CATEGORY_NAMES).map(([id, name]) => (
+                        <option key={id} value={id}>{name} ({id})</option>
+                      ))}
+                      <option value="">ID lain…</option>
+                    </select>
+                    <input
+                      value={params.match_id ?? ""}
+                      onChange={(e) => setParams({ ...params, match_id: e.target.value.trim() })}
+                      placeholder="ID"
+                      className="input w-28 font-mono"
+                    />
+                  </div>
+                </label>
+              )}
               <label className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-slate-600">Urutan (sort_type)</span>
                 <input value={params.sort_type ?? ""} onChange={(e) => setParams({ ...params, sort_type: e.target.value })} className="input" />
@@ -73,7 +107,7 @@ export default function FetchHelper() {
               <li>Buka <b>affiliate.shopee.co.id</b> dan pastikan sudah login.</li>
               <li>Tekan <b>F12</b>, lalu buka tab <b>Console</b>.</li>
               <li>Salin script di samping, tempel di Console, lalu tekan Enter. Kalau Chrome menolak paste, ketik dulu <code className="rounded bg-slate-100 px-1">allow pasting</code>.</li>
-              <li>File <code className="rounded bg-slate-100 px-1">shopee-offer-….json</code> akan terunduh. Muat file itu lewat tombol <b>Muat file</b> di bawah.</li>
+              <li>File <code className="rounded bg-slate-100 px-1">shopee-offer-….json</code> akan terunduh. Upload file itu di panel <b>Payload</b> di bawah. Ulangi untuk daftar/kategori lain; semua file bisa digabung lalu disaring di <b>Kriteria</b>.</li>
             </ol>
             <p className="text-[11px] leading-relaxed text-slate-400">
               Script mencoba page_limit terbesar yang diterima server (turun bertahap sampai 20), lalu lanjut halaman demi halaman dengan jeda 0,7–1,5 detik. Kalau koneksi putus, script mencoba ulang 5 kali. Kalau tetap gagal, data yang sudah terkumpul diunduh sebagai file <code className="rounded bg-slate-100 px-1">…-sebagian.json</code>. Selama tab belum ditutup, ketik <code className="rounded bg-slate-100 px-1">shopeeRadarDownload()</code> di Console untuk mengunduh data yang sudah terkumpul kapan saja.

@@ -1,9 +1,30 @@
 // Parsing & normalisasi payload Shopee Affiliate (product offer list).
 
+/** Daftar penawaran di portal (parameter list_type). */
+export const LIST_TYPES: Record<string, string> = {
+  "0": "Semua",
+  "2": "Terlaris",
+  "3": "Per kategori",
+  "7": "Komisi XTRA",
+  "9": "Sample Gratis",
+};
+
+/** Kategori utama Shopee (match_id = catid produk). Tambahkan di sini bila menemukan ID baru. */
+export const CATEGORY_NAMES: Record<string, string> = {
+  "100010": "Elektronik",
+  "100014": "Fashion Muslim",
+  "100017": "Pakaian Wanita",
+  "100633": "Bayi & Anak",
+  "100644": "Komputer & Aksesoris",
+};
+
+export const categoryLabel = (id: string) => CATEGORY_NAMES[id] ?? `ID ${id}`;
+
 export type Product = {
   id: string;
   shopId: string;
   categoryId: string; // catid utama dari Shopee
+  sources?: string[]; // list_type asal produk (dari file unduhan script); data lama bisa kosong
   name: string;
   shopName: string;
   shopLocation: string;
@@ -39,7 +60,6 @@ export type Criteria = {
   minCommission: number;
   commissionInclusive: boolean;
   categoryId: string; // "" = semua kategori
-  keywords: string; // dipisah koma; produk lolos bila namanya memuat salah satu
 };
 
 export const DEFAULT_CRITERIA: Criteria = {
@@ -49,7 +69,6 @@ export const DEFAULT_CRITERIA: Criteria = {
   minCommission: 8,
   commissionInclusive: false,
   categoryId: "",
-  keywords: "",
 };
 
 export type Check = { age: boolean; sold: boolean; commission: boolean; score: number };
@@ -122,6 +141,7 @@ export type ParseResult = { products: Product[]; chunks: number; errors: string[
 export function parsePayload(text: string, now = Date.now() / 1000): ParseResult {
   const errors: string[] = [];
   const raw: unknown[] = [];
+  const rawSource: (string | undefined)[] = [];
   let totalCount: number | undefined;
   const trimmed = text.trim();
   if (!trimmed) return { products: [], chunks: 0, errors: ["Payload kosong."] };
@@ -144,6 +164,9 @@ export function parsePayload(text: string, now = Date.now() / 1000): ParseResult
       }
       const before = raw.length;
       findItems(obj, raw);
+      // File dari script menyimpan parameter permintaan, termasuk list_type.
+      const lt = (obj as { params?: { list_type?: unknown } } | null)?.params?.list_type;
+      for (let k = before; k < raw.length; k++) rawSource[k] = lt != null ? String(lt) : undefined;
       if (raw.length === before) errors.push(`Blok JSON #${i + 1}: tidak ada daftar produk.`);
     } catch (e) {
       errors.push(`Blok JSON #${i + 1} tidak valid: ${(e as Error).message}`);
@@ -151,9 +174,11 @@ export function parsePayload(text: string, now = Date.now() / 1000): ParseResult
   });
 
   const products: Product[] = [];
-  for (const r of raw) {
+  for (let k = 0; k < raw.length; k++) {
     try {
-      products.push(normalize(r as Record<string, unknown>, now));
+      const p = normalize(raw[k] as Record<string, unknown>, now);
+      if (rawSource[k]) p.sources = [rawSource[k]!];
+      products.push(p);
     } catch {
       /* lewati item rusak */
     }
@@ -207,27 +232,19 @@ function normalize(it: Record<string, unknown>, now: number): Product {
 
 export function dedupe(list: Product[]): Product[] {
   const map = new Map<string, Product>();
-  for (const p of list) map.set(p.id, p);
+  for (const p of list) {
+    const old = map.get(p.id);
+    // Data terbaru dipakai, tapi sumber (XTRA, Sample, dst.) digabung.
+    const sources = [...new Set([...(old?.sources ?? []), ...(p.sources ?? [])])];
+    map.set(p.id, sources.length ? { ...p, sources } : p);
+  }
   return [...map.values()];
 }
 
-/** Kata kunci cepat untuk sub-kategori yang tidak tersedia di data Shopee. */
-export const KEYWORD_PRESETS: { label: string; words: string[] }[] = [
-  { label: "Bayi", words: ["bayi", "baby", "newborn", "new born", "infant"] },
-  { label: "Anak", words: ["anak", "kids", "kid", "balita", "toddler", "junior", "children"] },
-];
-
-export function splitKeywords(text: string): string[] {
-  return [...new Set(text.split(",").map((w) => w.trim().toLowerCase()).filter(Boolean))];
-}
-
-/** Filter kategori + kata kunci (bukan bagian skor kriteria; produk yang tidak cocok disembunyikan). */
+/** Filter kategori (bukan bagian skor kriteria; produk dari kategori lain disembunyikan). */
 export function inScope(p: Product, c: Criteria): boolean {
   if (c.categoryId && p.categoryId !== c.categoryId) return false;
-  const words = splitKeywords(c.keywords);
-  if (!words.length) return true;
-  const name = p.name.toLowerCase();
-  return words.some((w) => name.includes(w));
+  return true;
 }
 
 export function check(p: Product, c: Criteria): Check {

@@ -1,17 +1,36 @@
 // Generator script untuk dijalankan di Console DevTools pada tab affiliate.shopee.co.id
 // (memakai sesi login milik user sendiri, jadi tidak perlu cookie/kredensial di app ini).
 
+import { CATEGORY_NAMES, LIST_TYPES, categoryLabel } from "./shopee";
+
 export const API_BASE = "https://affiliate.shopee.co.id/api/v3/offer/product/list";
 
 export type FetchParams = Record<string, string>;
 
-export const DEFAULT_PARAMS: FetchParams = {
-  list_type: "3",
-  match_type: "2",
-  match_id: "100633",
-  sort_type: "1",
-  client_type: "1",
-};
+export const DEFAULT_PARAMS: FetchParams = paramsFor("3", "100633");
+
+/** Susun parameter untuk satu daftar portal. Hanya list_type 3 (per kategori) yang memakai match_id. */
+export function paramsFor(listType: string, categoryId: string, sortType = "1"): FetchParams {
+  const p: FetchParams = { list_type: listType, sort_type: sortType, client_type: "1" };
+  if (listType === "3") Object.assign(p, { match_type: "2", match_id: categoryId });
+  return p;
+}
+
+/** Nama yang mudah dibaca untuk nama file, mis. "Komisi XTRA" atau "Bayi & Anak". */
+export function paramsFileTitle(p: FetchParams): string {
+  const title =
+    p.list_type === "3" && p.match_id
+      ? CATEGORY_NAMES[p.match_id] ?? "Kategori " + p.match_id
+      : p.list_type === "0"
+        ? "Semua Produk"
+        : LIST_TYPES[p.list_type ?? ""] ?? "Daftar " + (p.list_type ?? "");
+  return title.replace(/[\\/:*?"<>|]+/g, "-").trim(); // karakter terlarang di nama file Windows
+}
+
+export function paramsLabel(p: FetchParams): string {
+  if (p.list_type === "3" && p.match_id) return "Kategori " + categoryLabel(p.match_id);
+  return LIST_TYPES[p.list_type ?? ""] ?? "list_type " + p.list_type;
+}
 
 /** Ambil parameter dari Request URL yang disalin dari tab Network (tanpa offset/limit). */
 export function paramsFromUrl(url: string): FetchParams | null {
@@ -45,6 +64,8 @@ export function buildSnippet(params: FetchParams, target: number, pageLimit: num
 (async () => {
   const BASE = ${JSON.stringify(API_BASE)};
   const PARAMS = ${JSON.stringify(params)};
+  const LABEL = ${JSON.stringify(paramsLabel(params))};
+  const FILE_TITLE = ${JSON.stringify(paramsFileTitle(params))};
   const TARGET = ${target};
   const SIZES = ${JSON.stringify(pageSizeCandidates(pageLimit))};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,11 +74,14 @@ export function buildSnippet(params: FetchParams, target: number, pageLimit: num
   const S = (window.__shopeeRadar = { list: [], seen: new Set(), total: null, done: false });
   // Bisa dipanggil manual kapan saja untuk mengunduh data yang sudah terkumpul:
   window.shopeeRadarDownload = () => {
-    const out = { list: S.list, page_offset: 0, page_limit: S.list.length, total_count: S.total, params: PARAMS, fetched_at: new Date().toISOString(), complete: S.done };
+    const out = { list: S.list, page_offset: 0, page_limit: S.list.length, total_count: S.total, params: PARAMS, label: LABEL, fetched_at: new Date().toISOString(), complete: S.done };
     const text = JSON.stringify(out);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-    a.download = "shopee-offer-" + (PARAMS.match_id || "list") + "-" + S.list.length + (S.done ? "" : "-sebagian") + ".json";
+    const d = new Date(), pad = (n) => String(n).padStart(2, "0");
+    const tanggal = pad(d.getDate()) + "-" + pad(d.getMonth() + 1) + "-" + d.getFullYear() + " " + pad(d.getHours()) + "." + pad(d.getMinutes());
+    // Contoh: "Shopee - Bayi & Anak - 500 produk - 22-11-2026 01.07.json"
+    a.download = "Shopee - " + FILE_TITLE + " - " + S.list.length + " produk" + (S.done ? "" : " (sebagian)") + " - " + tanggal + ".json";
     document.body.appendChild(a); a.click(); a.remove();
     try { copy(text); } catch (e) {}
     log("File diunduh ke folder Downloads: " + a.download + " (" + S.list.length + " produk)");
@@ -103,7 +127,7 @@ export function buildSnippet(params: FetchParams, target: number, pageLimit: num
     }
     await sleep(500);
   }
-  log("Memakai page_limit=" + limit + ", total di kategori: " + S.total);
+  log("Memakai page_limit=" + limit + ", total di " + LABEL + ": " + S.total);
 
   // 2) Ambil halaman berikutnya.
   let failed = false;

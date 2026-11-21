@@ -6,10 +6,9 @@ import {
   type Criteria,
   type Product,
   DEFAULT_CRITERIA,
-  KEYWORD_PRESETS,
+  categoryLabel,
   check,
   inScope,
-  splitKeywords,
   compact,
   dedupe,
   formatDate,
@@ -150,7 +149,10 @@ export default function Dashboard() {
     const blob = new Blob(["﻿" + toCsv(visible)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `shopee-radar-${tab}-${new Date().toISOString().slice(0, 10)}.csv`;
+    const d = new Date();
+    const tanggal = `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
+    const tabName = tab === "lolos" ? "Lolos" : tab === "hampir" ? "Hampir" : "Semua";
+    a.download = `Shopee Radar - ${tabName} - ${visible.length} produk - ${tanggal}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
@@ -176,16 +178,8 @@ export default function Dashboard() {
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [products]);
 
-  const kw = splitKeywords(criteria.keywords);
-  // Tombol cepat aktif bila semua katanya sudah ada di kolom kata kunci.
-  const presetOn = (words: string[]) => words.every((w) => kw.includes(w));
-  function togglePreset(words: string[]) {
-    const next = presetOn(words) ? kw.filter((w) => !words.includes(w)) : [...new Set([...kw, ...words])];
-    setC("keywords", next.join(", "));
-  }
-  const scopeText =
-    (criteria.categoryId ? ` · kategori ${criteria.categoryId}` : "") +
-    (kw.length ? ` · kata kunci: ${kw.slice(0, 3).join(", ")}${kw.length > 3 ? "…" : ""}` : "");
+
+  const scopeText = criteria.categoryId ? ` · ${categoryLabel(criteria.categoryId)}` : "";
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
@@ -301,39 +295,13 @@ export default function Dashboard() {
               <select value={criteria.categoryId} onChange={(e) => setC("categoryId", e.target.value)} className="input">
                 <option value="">Semua kategori ({products.length})</option>
                 {categories.map(([id, n]) => (
-                  <option key={id} value={id}>ID {id} ({n})</option>
+                  <option key={id} value={id}>{categoryLabel(id)} ({n})</option>
                 ))}
                 {criteria.categoryId && !categories.some(([id]) => id === criteria.categoryId) && (
-                  <option value={criteria.categoryId}>ID {criteria.categoryId} (0)</option>
+                  <option value={criteria.categoryId}>{categoryLabel(criteria.categoryId)} (0)</option>
                 )}
               </select>
             </label>
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-slate-600">Nama produk memuat</span>
-              <div className="flex gap-1.5">
-                {KEYWORD_PRESETS.map((p) => (
-                  <button
-                    key={p.label}
-                    onClick={() => togglePreset(p.words)}
-                    title={p.words.join(", ")}
-                    className={`rounded-full border px-3 py-1 text-xs ${
-                      presetOn(p.words) ? "border-orange-400 bg-orange-50 font-medium text-orange-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              <input
-                value={criteria.keywords}
-                onChange={(e) => setC("keywords", e.target.value)}
-                placeholder="mis. sepatu, sandal (pisahkan dengan koma)"
-                className="input"
-              />
-              <span className="text-[11px] leading-snug text-slate-400">
-                Data Shopee tidak punya sub-kategori, jadi disaring dari nama produk. Kosongkan untuk menampilkan semua.
-              </span>
-            </div>
             <Field label="Umur produk kurang dari" suffix="bulan">
               <input type="number" min={0} step={0.5} value={criteria.maxAgeMonths} onChange={(e) => setC("maxAgeMonths", +e.target.value)} className="input" />
             </Field>
