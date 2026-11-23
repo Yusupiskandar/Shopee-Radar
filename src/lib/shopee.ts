@@ -60,6 +60,7 @@ export type Criteria = {
   minCommission: number;
   commissionInclusive: boolean;
   categoryId: string; // "" = semua kategori
+  signals: SignalKey[]; // [] = semua sinyal
 };
 
 export const DEFAULT_CRITERIA: Criteria = {
@@ -69,6 +70,7 @@ export const DEFAULT_CRITERIA: Criteria = {
   minCommission: 8,
   commissionInclusive: false,
   categoryId: "",
+  signals: [],
 };
 
 export type Check = { age: boolean; sold: boolean; commission: boolean; score: number };
@@ -241,9 +243,10 @@ export function dedupe(list: Product[]): Product[] {
   return [...map.values()];
 }
 
-/** Filter kategori (bukan bagian skor kriteria; produk dari kategori lain disembunyikan). */
+/** Filter kategori & sinyal (bukan bagian skor kriteria; produk di luar pilihan disembunyikan). */
 export function inScope(p: Product, c: Criteria): boolean {
   if (c.categoryId && p.categoryId !== c.categoryId) return false;
+  if (c.signals?.length && !c.signals.includes(signal(p).key)) return false;
   return true;
 }
 
@@ -318,7 +321,10 @@ export const SIGNAL_STYLE: Record<SignalKey, string> = {
   na: "bg-slate-50 text-slate-400",
 };
 
-const LABELS: Record<SignalKey, string> = {
+/** Urutan tampil sinyal (dari paling panas). */
+export const SIGNAL_ORDER: SignalKey[] = ["meledak", "naik", "stabil", "melambat", "lewat", "mapan", "baru", "na"];
+
+export const SIGNAL_LABELS: Record<SignalKey, string> = {
   meledak: "Naik daun", naik: "Naik", stabil: "Stabil", melambat: "Melambat", lewat: "Lewat tren",
   mapan: "Laris lama", baru: "Baru", na: "—",
 };
@@ -328,7 +334,7 @@ const fmtX = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1));
 
 export function signal(p: Pick<Product, "ageMonths" | "sold30" | "soldTotal">): Signal {
   const age = p.ageMonths; // bisa null untuk data lama (Infinity tidak tersimpan di JSON)
-  const mk = (key: SignalKey, accel: number, accelText: string, note: string): Signal => ({ key, label: LABELS[key], accel, accelText, note });
+  const mk = (key: SignalKey, accel: number, accelText: string, note: string): Signal => ({ key, label: SIGNAL_LABELS[key], accel, accelText, note });
   if (age == null || !Number.isFinite(age) || age <= 0 || p.soldTotal <= 0) {
     return mk("na", -1, "", "Umur atau total terjual tidak diketahui.");
   }

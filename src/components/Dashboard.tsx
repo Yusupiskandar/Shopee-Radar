@@ -10,6 +10,9 @@ import {
   check,
   signal,
   SIGNAL_STYLE,
+  SIGNAL_LABELS,
+  SIGNAL_ORDER,
+  type SignalKey,
   SOLD_CAP,
   inScope,
   compact,
@@ -183,8 +186,25 @@ export default function Dashboard() {
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [products]);
 
+  // Jumlah produk per sinyal (dalam kategori terpilih).
+  const signalCounts = useMemo(() => {
+    const m = new Map<SignalKey, number>();
+    for (const p of products) {
+      if (criteria.categoryId && p.categoryId !== criteria.categoryId) continue;
+      const k = signal(p).key;
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    return m;
+  }, [products, criteria.categoryId]);
 
-  const scopeText = criteria.categoryId ? ` · ${categoryLabel(criteria.categoryId)}` : "";
+  const selSignals = criteria.signals ?? [];
+  function toggleSignal(k: SignalKey) {
+    setC("signals", selSignals.includes(k) ? selSignals.filter((s) => s !== k) : [...selSignals, k]);
+  }
+
+  const scopeText =
+    (criteria.categoryId ? ` · ${categoryLabel(criteria.categoryId)}` : "") +
+    (selSignals.length ? ` · sinyal: ${SIGNAL_ORDER.filter((k) => selSignals.includes(k)).map((k) => SIGNAL_LABELS[k]).join(", ")}` : "");
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
@@ -307,6 +327,36 @@ export default function Dashboard() {
                 )}
               </select>
             </label>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-600">Sinyal</span>
+                {selSignals.length > 0 && (
+                  <button className="text-[11px] text-orange-600 hover:underline" onClick={() => setC("signals", [])}>
+                    Semua
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {SIGNAL_ORDER.filter((k) => signalCounts.has(k) || selSignals.includes(k)).map((k) => {
+                  const on = selSignals.includes(k);
+                  return (
+                    <button
+                      key={k}
+                      onClick={() => toggleSignal(k)}
+                      aria-pressed={on}
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition ${SIGNAL_STYLE[k]} ${
+                        selSignals.length === 0 || on ? "" : "opacity-40"
+                      } ${on ? "ring-2 ring-orange-400 ring-offset-1" : ""}`}
+                    >
+                      {k === "na" ? "Tak diketahui" : SIGNAL_LABELS[k]} ({signalCounts.get(k) ?? 0})
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-[11px] text-slate-400">
+                {selSignals.length ? "Hanya sinyal terpilih yang ditampilkan." : "Klik untuk menyaring; tanpa pilihan = semua sinyal."}
+              </span>
+            </div>
             <Field label="Umur produk kurang dari" suffix="bulan">
               <input type="number" min={0} step={0.5} value={criteria.maxAgeMonths} onChange={(e) => setC("maxAgeMonths", +e.target.value)} className="input" />
             </Field>
