@@ -10,7 +10,7 @@ export default function FetchHelper() {
   const [url, setUrl] = useState("");
   const [urlErr, setUrlErr] = useState(false);
   const [target, setTarget] = useState(500);
-  const [pageLimit, setPageLimit] = useState(500);
+  const [pageLimit, setPageLimit] = useState(20);
   const [copied, setCopied] = useState(false);
 
   const listType = params.list_type ?? "0";
@@ -100,7 +100,7 @@ export default function FetchHelper() {
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-slate-600">page_limit per request</span>
-                <input type="number" min={20} max={500} step={10} value={pageLimit || ""} onChange={(e) => setPageLimit(+e.target.value || 0)} onBlur={() => setPageLimit((v) => Math.min(500, Math.max(20, v || 500)))} className="input" />
+                <input type="number" min={20} max={500} step={10} value={pageLimit || ""} onChange={(e) => setPageLimit(+e.target.value || 0)} onBlur={() => setPageLimit((v) => Math.min(500, Math.max(20, v || 20)))} className="input" />
               </label>
             </div>
             <ol className="mt-1 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
