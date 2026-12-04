@@ -1,25 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Shopee Radar
 
-## Getting Started
+Riset produk affiliate dengan akun login: admin mengunggah data, pelanggan (sewa) hanya melihat.
+Rencana lengkap: [docs/RENCANA-SAAS.md](docs/RENCANA-SAAS.md).
 
-First, run the development server:
+## Menjalankan secara lokal
 
 ```bash
+npm install
+cp .env.example .env.local                           # isi seperlunya; semua boleh kosong untuk lokal
+npm run admin:create -- admin@contoh.com passwordKamu  # membuat database + akun admin pertama
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Tanpa `DATABASE_URL`, data disimpan di database lokal PGlite (folder `.data/`, tidak masuk git).
+PGlite hanya bisa dibuka satu proses: jalankan `admin:create` / `db:migrate` saat `npm run dev` **mati**.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Alur
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Peran | Halaman |
+|---|---|
+| Admin | `/admin/data`: unggah file hasil script (diparsing di browser, dikirim per 500 produk). `/admin/pelanggan`: buat akun, perpanjang sewa, reset password, nonaktifkan, riwayat bayar |
+| Pelanggan | `/`: dashboard read-only (tanpa link affiliate, tombol **Buka produk**). `/akun`: status sewa & ganti password. `/langganan-habis` saat sewa berakhir |
 
+- Satu sesi aktif per akun: login di perangkat baru mengeluarkan perangkat lama.
+- Link affiliate (`long_link`) tidak pernah disimpan maupun dikirim ke pelanggan.
+- Kriteria tersimpan per akun. Ekspor CSV pelanggan: hanya produk lolos, maksimal `CUSTOMER_EXPORT_LIMIT` baris.
+
+## Database
+
+- Skema: `src/lib/server/schema.ts`. Setelah mengubah skema: `npm run db:generate` lalu `npm run db:migrate`.
+- Online (Neon/Supabase): isi `DATABASE_URL` dan `AUTH_SECRET`, jalankan `npm run db:migrate` dan
+  `npm run admin:create` sekali dari komputer lokal, lalu set `FEATURE_VIDEO=false` di Vercel.
 ## Buat Video (`/video`)
 
 Halaman untuk membuat video slideshow produk 9:16 (1080×1920, MP4) dengan Remotion:

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import FetchHelper from "./FetchHelper";
+import Link from "next/link";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import {
   type Criteria,
   type Product,
@@ -16,45 +16,46 @@ import {
   SOLD_CAP,
   inScope,
   compact,
-  dedupe,
   formatDate,
   imageUrl,
-  parsePayload,
   rupiah,
   toCsv,
 } from "@/lib/shopee";
 
-const STORE_KEY = "shopee-radar:v1";
 const FORM_OPEN_KEY = "shopee-radar:form-open";
 
 type Tab = "lolos" | "hampir" | "semua";
 type SortKey = "score" | "ageMonths" | "sold30" | "soldTotal" | "price" | "commission" | "commissionPerSale" | "rating" | "momentum" | "accel";
 
-function loadStored(): { products?: Product[]; criteria?: Partial<Criteria> } {
-  try {
-    return JSON.parse(localStorage.getItem(STORE_KEY) || "null") ?? {};
-  } catch {
-    return {};
-  }
-}
+export type DashboardProps = {
+  role: "admin" | "customer";
+  initialCriteria: Partial<Criteria> | null;
+  /** Batas baris ekspor CSV untuk pelanggan (0 = tidak bisa ekspor). Admin tidak dibatasi. */
+  exportLimit: number;
+  /** Sisa hari sewa (pelanggan), untuk banner pengingat. */
+  daysLeft: number | null;
+  appName: string;
+};
 
-export default function Dashboard() {
-  const [text, setText] = useState("");
-  const [products, setProducts] = useState<Product[]>(() => loadStored().products ?? []);
-  const [criteria, setCriteria] = useState<Criteria>(() => ({ ...DEFAULT_CRITERIA, ...loadStored().criteria }));
-  const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+const DAY_SEC = 86400;
+/** Baris tabel yang dirender per tahap; sisanya menyusul saat di-scroll (ribuan baris sekaligus bikin patah-patah). */
+const PAGE = 100;
+
+export default function Dashboard({ role, initialCriteria, exportLimit, daysLeft, appName }: DashboardProps) {
+  const isAdmin = role === "admin";
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loadState, setLoadState] = useState<{ kind: "loading" | "ok" | "err"; text?: string }>({ kind: "loading" });
+  const [criteria, setCriteria] = useState<Criteria>(() => ({ ...DEFAULT_CRITERIA, ...initialCriteria }));
   const [tab, setTab] = useState<Tab>("lolos");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "score", dir: -1 });
-  const [copied, setCopied] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
-  // Panel Payload & Kriteria bisa dilipat; pilihan diingat. Bawaan: terbuka bila belum ada data.
+  // Panel Kriteria bisa dilipat; pilihan diingat di browser.
   const [formOpen, setFormOpen] = useState<boolean>(() => {
     try {
       const v = localStorage.getItem(FORM_OPEN_KEY);
       if (v != null) return v === "1";
     } catch {}
-    return !(loadStored().products?.length);
+    return true;
   });
   function toggleForm() {
     setFormOpen((o) => {
@@ -62,52 +63,43 @@ export default function Dashboard() {
       return !o;
     });
   }
-  // Simpan otomatis ke browser
+
+  // Data produk dari server.
   useEffect(() => {
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ products, criteria }));
-    } catch {}
-  }, [products, criteria]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/products", { cache: "no-store" });
+        if (res.status === 401) { location.href = "/login"; return; }
+        if (res.status === 402) { location.href = "/langganan-habis"; return; }
+        const data = (await res.json()) as { products?: Product[]; error?: string };
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        // Infinity tidak bisa lewat JSON (menjadi null): kembalikan agar logika umur tetap sama.
+        const list = (data.products ?? []).map((p) => ({ ...p, ageMonths: p.ageMonths ?? Infinity }));
+        if (!cancelled) { setProducts(list); setLoadState({ kind: "ok" }); }
+      } catch (e) {
+        if (!cancelled) setLoadState({ kind: "err", text: `Gagal memuat data: ${(e as Error).message}` });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
-  function process(mode: "replace" | "append", input = text, source = "") {
-    const res = parsePayload(input);
-    if (res.products.length === 0) {
-      setMsg({ kind: "err", text: res.errors[0] ?? "Tidak ada produk yang terbaca dari payload." });
-      return;
-    }
-    const before = products.length;
-    const next = mode === "append" ? dedupe([...products, ...res.products]) : res.products;
-    setProducts(next);
-    if (input === text) setText("");
-    const added = mode === "append" ? next.length - before : next.length;
-    setMsg({
-      kind: "ok",
-      text:
-        source +
-        `${res.products.length} produk terbaca dari ${res.chunks} blok JSON` +
-        (mode === "append" ? ` · ${added} baru, total ${next.length}` : "") +
-        (res.totalCount ? ` · portal melaporkan ${res.totalCount} produk di kategori ini` : "") +
-        (res.errors.length ? ` · ${res.errors.length} peringatan` : ""),
-    });
-  }
+  // Kriteria disimpan ke akun (bukan ke browser), dengan jeda agar tidak tiap ketikan.
+  const firstSave = useRef(true);
+  useEffect(() => {
+    if (firstSave.current) { firstSave.current = false; return; }
+    const t = setTimeout(() => {
+      fetch("/api/me/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ criteria }),
+      }).catch(() => {});
+    }, 800);
+    return () => clearTimeout(t);
+  }, [criteria]);
 
-  // File langsung diproses (tidak lewat textarea, agar file besar tetap ringan) dan digabung ke data.
-  async function loadFiles(files: FileList | null) {
-    if (!files?.length) return;
-    const list = [...files].filter((f) => /\.(json|md|txt)$/i.test(f.name) || f.type.includes("json") || f.type.startsWith("text/"));
-    if (!list.length) {
-      setMsg({ kind: "err", text: "File tidak didukung. Pakai file .json (hasil unduhan script), .txt, atau .md." });
-      return;
-    }
-    const names = list.map((f) => f.name).join(", ");
-    setMsg({ kind: "ok", text: `Membaca ${names}…` });
-    try {
-      const texts = await Promise.all(list.map((f) => f.text()));
-      process("append", texts.join("\n"), `${names}: `);
-    } catch (e) {
-      setMsg({ kind: "err", text: `Gagal membaca file: ${(e as Error).message}` });
-    }
-  }
+  const latestData = useMemo(() => products.reduce((m, p) => Math.max(m, p.dataAt ?? 0), 0), [products]);
+
 
   const rows = useMemo(
     () => products.filter((p) => inScope(p, criteria)).map((p) => ({ ...p, check: check(p, criteria), signal: signal(p) })),
@@ -144,6 +136,25 @@ export default function Dashboard() {
       });
   }, [rows, tab, q, sort]);
 
+  // Jumlah baris yang dirender; kembali ke PAGE setiap daftar berubah (tab, cari, urutan, kriteria).
+  const [shown, setShown] = useState({ list: visible, n: PAGE });
+  const shownN = shown.list === visible ? shown.n : PAGE;
+  const pageRows = useMemo(() => visible.slice(0, shownN), [visible, shownN]);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    const el = moreRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) setShown({ list: visible, n: shownN + PAGE });
+      },
+      { root: tableRef.current, rootMargin: "600px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visible, shownN]);
+
   const top = useMemo(
     () =>
       rows
@@ -153,24 +164,23 @@ export default function Dashboard() {
     [rows],
   );
 
+  // Pelanggan: ekspor hanya produk yang lolos semua kriteria, dibatasi exportLimit baris.
+  const exportRows = useMemo(
+    () => (isAdmin ? visible : visible.filter((r) => r.check.score === 3).slice(0, exportLimit)),
+    [isAdmin, visible, exportLimit],
+  );
+  const canExport = isAdmin || exportLimit > 0;
+
   function exportCsv() {
-    const blob = new Blob(["﻿" + toCsv(visible)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob(["﻿" + toCsv(exportRows)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     const d = new Date();
     const tanggal = `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
     const tabName = tab === "lolos" ? "Lolos" : tab === "hampir" ? "Hampir" : "Semua";
-    a.download = `Shopee Radar - ${tabName} - ${visible.length} produk - ${tanggal}.csv`;
+    a.download = `${appName} - ${isAdmin ? tabName : "Lolos"} - ${exportRows.length} produk - ${tanggal}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
-  }
-
-  async function copy(link: string, id: string) {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(id);
-      setTimeout(() => setCopied(null), 1500);
-    } catch {}
   }
 
   function toggleSort(key: SortKey) {
@@ -208,102 +218,65 @@ export default function Dashboard() {
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Riset Produk Affiliate</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Tempel payload JSON dari portal Shopee Affiliate, lalu saring produk yang baru, laris, dan komisinya tinggi.
-        </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-semibold tracking-tight">Riset Produk Affiliate</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Saring produk yang baru, laris, dan komisinya tinggi.
+            {latestData > 0 && <> Data terbaru per <span className="font-medium text-slate-700">{formatDate(latestData)}</span>.</>}
+          </p>
+        </div>
+        {isAdmin && (
+          <Link href="/admin/data" className="btn">
+            Kelola data
+          </Link>
+        )}
       </div>
 
-      <FetchHelper />
+      {daysLeft != null && daysLeft <= 3 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span className="flex-1">
+            {daysLeft <= 0 ? "Sewa berakhir hari ini." : `Sewa berakhir ${daysLeft} hari lagi.`} Perpanjang agar akses tidak terputus.
+          </span>
+          <Link href="/akun" className="btn-primary">
+            Perpanjang
+          </Link>
+        </div>
+      )}
 
-      {/* ===== FORM (bisa dilipat) ===== */}
-      <div
-        className="flex flex-col gap-3"
-        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
-        onDrop={(e) => { e.preventDefault(); setDragging(false); loadFiles(e.dataTransfer.files); }}
-      >
+      {/* ===== KRITERIA (bisa dilipat) ===== */}
+      <div className="flex flex-col gap-3">
       <button
         onClick={toggleForm}
         aria-expanded={formOpen}
-        className={`card flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 ${dragging && !formOpen ? "border-orange-400 bg-orange-50" : ""}`}
+        className="card flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50"
       >
         <svg viewBox="0 0 24 24" className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${formOpen ? "rotate-90" : ""}`} fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden>
           <path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <span className="text-sm font-semibold">Payload &amp; Kriteria</span>
+        <span className="text-sm font-semibold">Kriteria</span>
         <span className="min-w-0 flex-1 truncate text-xs text-slate-500">
-          {dragging && !formOpen
-            ? "Lepaskan file untuk upload"
-            : `${rows.length === products.length ? products.length : `${rows.length}/${products.length}`} produk${scopeText} · umur < ${criteria.maxAgeMonths} bln · ${criteria.soldMetric === "total" ? "total" : "30 hari"} ≥ ${criteria.minSold} · komisi ${criteria.commissionInclusive ? "≥" : ">"} ${criteria.minCommission}%`}
+          {`${rows.length === products.length ? products.length : `${rows.length}/${products.length}`} produk${scopeText} · umur < ${criteria.maxAgeMonths} bln · ${criteria.soldMetric === "total" ? "total" : "30 hari"} ≥ ${criteria.minSold} · komisi ${criteria.commissionInclusive ? "≥" : ">"} ${criteria.minCommission}%`}
         </span>
         <span className="shrink-0 text-xs font-medium text-orange-600">{formOpen ? "Sembunyikan" : "Tampilkan"}</span>
       </button>
-      {!formOpen && msg && (
-        <div className={`rounded-md px-3 py-2 text-xs ${msg.kind === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{msg.text}</div>
-      )}
       {formOpen && (
       <section className="grid gap-4 lg:grid-cols-3">
         <div className="card lg:col-span-2">
           <div className="card-head">
-            <h2>Payload</h2>
+            <h2>Tentang data</h2>
           </div>
-          <div className="p-4">
-            <label
-              className={`mb-3 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed px-4 py-5 text-center transition-colors ${
-                dragging ? "border-orange-400 bg-orange-50" : "border-slate-200 bg-slate-50 hover:border-orange-300 hover:bg-orange-50/50"
-              }`}
-            >
-              <svg viewBox="0 0 24 24" className="h-6 w-6 text-orange-500" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
-                <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span className="text-sm font-medium text-slate-700">
-                {dragging ? "Lepaskan file di sini" : "Upload file JSON"}
-              </span>
-              <span className="text-xs text-slate-500">
-                Klik atau seret file hasil unduhan script (shopee-offer-….json). Bisa beberapa file sekaligus, otomatis digabung.
-              </span>
-              <input type="file" accept=".json,.md,.txt,application/json,text/plain" multiple className="hidden" onChange={(e) => { loadFiles(e.target.files); e.target.value = ""; }} />
-            </label>
-            <div className="mb-2 text-center text-xs text-slate-400">atau tempel JSON di bawah</div>
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder={'{ "list": [ { "item_id": "...", "batch_item_for_item_card_full": { ... } } ], "total_count": 500 }\n\nBoleh tempel beberapa payload sekaligus (halaman 1, 2, 3...).'}
-              spellCheck={false}
-              className="h-44 w-full resize-y rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-700 outline-none focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-100"
-            />
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button className="btn-primary" onClick={() => process("replace")} disabled={!text.trim()}>
-                Proses
-              </button>
-              <button className="btn" onClick={() => process("append")} disabled={!text.trim()}>
-                Tambahkan ke data
-              </button>
-              {products.length > 0 && (
-                <button
-                  className="btn-ghost ml-auto text-red-600"
-                  onClick={() => {
-                    if (confirm("Hapus semua data produk yang tersimpan?")) {
-                      setProducts([]);
-                      setMsg(null);
-                    }
-                  }}
-                >
-                  Kosongkan data ({products.length})
-                </button>
-              )}
-            </div>
-            {msg && (
-              <div
-                className={`mt-3 rounded-md px-3 py-2 text-xs ${
-                  msg.kind === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"
-                }`}
-              >
-                {msg.text}
-              </div>
-            )}
+          <div className="flex flex-col gap-2 p-4 text-sm text-slate-600">
+            <p>
+              <span className="font-medium text-slate-900">{products.length.toLocaleString("id-ID")} produk</span> dari portal affiliate
+              {latestData > 0 && <>, diperbarui terakhir {formatDate(latestData)}</>}. Produk yang tidak ikut pembaruan terakhir tetap
+              ditampilkan dengan tanggal datanya sendiri.
+            </p>
+            <p>
+              Persentase komisi mengikuti data akun pengambil data; komisi di akun affiliate Anda bisa sedikit berbeda.
+              Klik <span className="font-medium">Buka produk</span>, lalu buat link affiliate dari akun Anda sendiri.
+            </p>
+            <p className="text-xs text-slate-400">Pengaturan kriteria tersimpan otomatis ke akun Anda.</p>
           </div>
         </div>
 
@@ -387,12 +360,24 @@ export default function Dashboard() {
       )}
       </div>
 
-      {products.length === 0 ? (
+      {loadState.kind !== "ok" || products.length === 0 ? (
         <div className="card grid place-items-center px-6 py-16 text-center">
-          <div className="text-sm font-medium">Belum ada data</div>
-          <p className="mt-1 max-w-md text-sm text-slate-500">
-            Buka halaman penawaran produk di portal Shopee Affiliate, salin respons JSON dari tab Network (DevTools), lalu tempel di form di atas.
-          </p>
+          {loadState.kind === "loading" ? (
+            <div className="text-sm text-slate-500">Memuat data…</div>
+          ) : loadState.kind === "err" ? (
+            <div className="text-sm text-red-600">{loadState.text}</div>
+          ) : (
+            <>
+              <div className="text-sm font-medium">Belum ada data</div>
+              <p className="mt-1 max-w-md text-sm text-slate-500">
+                {isAdmin ? (
+                  <>Unggah file hasil script di <Link href="/admin/data" className="text-orange-600 hover:underline">halaman Data</Link>.</>
+                ) : (
+                  "Data produk sedang disiapkan admin. Coba buka lagi nanti."
+                )}
+              </p>
+            </>
+          )}
         </div>
       ) : (
         <>
@@ -463,18 +448,25 @@ export default function Dashboard() {
                     ["semua", `Semua (${stats.total})`],
                   ] as [Tab, string][]
                 ).map(([k, l]) => (
-                  <button key={k} onClick={() => setTab(k)} className={`rounded px-3 py-1 ${tab === k ? "bg-white font-medium shadow-sm" : "text-slate-500"}`}>
+                  <button key={k} onClick={() => { tableRef.current?.scrollTo({ top: 0 }); startTransition(() => setTab(k)); }} className={`rounded px-3 py-1 ${tab === k ? "bg-white font-medium shadow-sm" : "text-slate-500"}`}>
                     {l}
                   </button>
                 ))}
               </div>
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari produk / toko…" className="input max-w-xs flex-1" />
-              <button className="btn ml-auto" onClick={exportCsv} disabled={visible.length === 0}>
-                Export CSV
+              {canExport && (
+              <button
+                className="btn ml-auto"
+                onClick={exportCsv}
+                disabled={exportRows.length === 0}
+                title={isAdmin ? undefined : `Ekspor berisi produk yang lolos semua kriteria, maksimal ${exportLimit} baris.`}
+              >
+                {isAdmin ? "Export CSV" : `Export CSV (lolos, maks. ${exportLimit})`}
               </button>
+              )}
             </div>
             {/* Tabel punya area scroll sendiri agar baris judul kolom bisa menempel (sticky) di atas. */}
-            <div className="max-h-[calc(100vh-7rem)] overflow-auto">
+            <div ref={tableRef} className="max-h-[calc(100vh-7rem)] overflow-auto">
               <table className="w-full min-w-[1100px] text-sm">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500 shadow-[inset_0_-1px_0_var(--color-slate-200)]">
                   <tr>
@@ -493,7 +485,7 @@ export default function Dashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {visible.map((r) => (
+                  {pageRows.map((r) => (
                     <tr key={r.id} className="align-top hover:bg-slate-50/70">
                       <td className="max-w-[320px] px-4 py-3">
                         <div className="flex gap-3">
@@ -508,6 +500,9 @@ export default function Dashboard() {
                               {r.shopLocation && ` · ${r.shopLocation}`}
                               {r.official && <span className="ml-1 rounded bg-red-50 px-1 text-red-600">Mall</span>}
                             </div>
+                            {r.dataAt != null && latestData - r.dataAt > 2 * DAY_SEC && (
+                              <div className="mt-0.5 text-[11px] text-amber-700">data per {formatDate(r.dataAt)}</div>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -552,14 +547,21 @@ export default function Dashboard() {
                         <div className="text-[11px] text-slate-400">{compact(r.ratingCount)} ulasan</div>
                       </td>
                       <td className="px-4 py-3">
-                        {r.affiliateLink && (
-                          <button className="btn-ghost whitespace-nowrap" onClick={() => copy(r.affiliateLink, r.id)}>
-                            {copied === r.id ? "Tersalin ✓" : "Salin link"}
-                          </button>
+                        {r.productLink && (
+                          <a href={r.productLink} target="_blank" rel="noreferrer" className="btn-ghost whitespace-nowrap">
+                            Buka produk
+                          </a>
                         )}
                       </td>
                     </tr>
                   ))}
+                  {shownN < visible.length && (
+                    <tr ref={moreRef}>
+                      <td colSpan={12} className="px-4 py-4 text-center text-xs text-slate-400">
+                        Menampilkan {shownN} dari {visible.length} produk… scroll untuk memuat lagi
+                      </td>
+                    </tr>
+                  )}
                   {visible.length === 0 && (
                     <tr>
                       <td colSpan={12} className="px-4 py-10 text-center text-sm text-slate-500">

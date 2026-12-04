@@ -6,13 +6,21 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file-if-exists=.env.local scripts/db.ts migrate",
+    "admin:create": "tsx --env-file-if-exists=.env.local scripts/db.ts create-admin"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@remotion/bundler": "4.0.542",
     "@remotion/player": "4.0.542",
     "@remotion/renderer": "4.0.542",
+    "bcryptjs": "^3.0.3",
+    "drizzle-orm": "^0.45.4",
+    "jose": "^6.2.19",
     "next": "16.0.0",
+    "postgres": "^4.2.0",
     "react": "19.2.0",
     "react-dom": "19.2.0",
     "remotion": "4.0.542"
@@ -22,9 +30,11 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.0.0",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }
