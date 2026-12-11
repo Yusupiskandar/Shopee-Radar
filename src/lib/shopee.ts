@@ -51,6 +51,7 @@ export type Product = {
   affiliateLink: string;
   official: boolean;
   verified: boolean;
+  dataAt?: number; // epoch detik data terakhir diperbarui (versi online)
 };
 
 export type Criteria = {
@@ -276,14 +277,14 @@ export function formatDate(epoch: number): string {
 export function toCsv(rows: (Product & { check: Check })[]): string {
   const head = [
     "item_id", "nama", "toko", "lokasi", "dibuat", "umur_bulan", "terjual_30h", "terjual_total",
-    "harga", "komisi_persen", "komisi_per_penjualan", "rating", "momentum_persen", "sinyal", "akselerasi", "lolos_kriteria", "link_produk", "link_affiliate",
+    "harga", "komisi_persen", "komisi_per_penjualan", "rating", "momentum_persen", "sinyal", "akselerasi", "lolos_kriteria", "link_produk",
   ];
   const esc = (v: unknown) => `"${String(v).replace(/"/g, '""')}"`;
   const lines = rows.map((r) =>
     [
       r.id, r.name, r.shopName, r.shopLocation, new Date(r.createdAt * 1000).toISOString().slice(0, 10),
       r.ageMonths.toFixed(1), r.sold30, r.soldTotal, r.price, r.commission, r.commissionPerSale,
-      r.rating.toFixed(2), Math.round(r.momentum * 100), signal(r).label, signal(r).accelText, `${r.check.score}/3`, r.productLink, r.affiliateLink,
+      r.rating.toFixed(2), Math.round(r.momentum * 100), signal(r).label, signal(r).accelText, `${r.check.score}/3`, r.productLink,
     ].map(esc).join(","),
   );
   return [head.join(","), ...lines].join("\n");

@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# video studio (foto, suara, hasil render)
+.video-work
+
+# database lokal (PGlite)
+/.data
+!.env.example

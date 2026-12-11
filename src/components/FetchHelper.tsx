@@ -10,7 +10,7 @@ export default function FetchHelper() {
   const [url, setUrl] = useState("");
   const [urlErr, setUrlErr] = useState(false);
   const [target, setTarget] = useState(500);
-  const [pageLimit, setPageLimit] = useState(500);
+  const [pageLimit, setPageLimit] = useState(20);
   const [copied, setCopied] = useState(false);
 
   const listType = params.list_type ?? "0";
@@ -100,7 +100,7 @@ export default function FetchHelper() {
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-slate-600">page_limit per request</span>
-                <input type="number" min={20} max={500} step={10} value={pageLimit || ""} onChange={(e) => setPageLimit(+e.target.value || 0)} onBlur={() => setPageLimit((v) => Math.min(500, Math.max(20, v || 500)))} className="input" />
+                <input type="number" min={20} max={500} step={10} value={pageLimit || ""} onChange={(e) => setPageLimit(+e.target.value || 0)} onBlur={() => setPageLimit((v) => Math.min(500, Math.max(20, v || 20)))} className="input" />
               </label>
             </div>
             <ol className="mt-1 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
@@ -110,7 +110,7 @@ export default function FetchHelper() {
               <li>File <code className="rounded bg-slate-100 px-1">shopee-offer-….json</code> akan terunduh. Upload file itu di panel <b>Payload</b> di bawah. Ulangi untuk daftar/kategori lain; semua file bisa digabung lalu disaring di <b>Kriteria</b>.</li>
             </ol>
             <p className="text-[11px] leading-relaxed text-slate-400">
-              Script mencoba page_limit terbesar yang diterima server (turun bertahap sampai 20), lalu lanjut halaman demi halaman dengan jeda 0,7–1,5 detik. Kalau koneksi putus, script mencoba ulang 5 kali. Kalau tetap gagal, data yang sudah terkumpul diunduh sebagai file <code className="rounded bg-slate-100 px-1">…-sebagian.json</code>. Selama tab belum ditutup, ketik <code className="rounded bg-slate-100 px-1">shopeeRadarDownload()</code> di Console untuk mengunduh data yang sudah terkumpul kapan saja.
+              Script mencoba page_limit terbesar yang diterima server (turun bertahap sampai 20), lalu lanjut halaman demi halaman dengan jeda 0,7–1,5 detik. Kalau koneksi putus, script mencoba ulang 5 kali. Kalau tetap gagal, data yang sudah terkumpul diunduh sebagai file <code className="rounded bg-slate-100 px-1">…-sebagian.json</code>. Selama tab belum ditutup, ketik <code className="rounded bg-slate-100 px-1">radarTokoDownload()</code> di Console untuk mengunduh data yang sudah terkumpul kapan saja.
             </p>
           </div>
           <div className="relative lg:col-span-3">
