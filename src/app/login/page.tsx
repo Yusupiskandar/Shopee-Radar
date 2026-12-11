@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { config, waLink } from "@/lib/config";
 import { currentUser } from "@/lib/server/auth";
@@ -38,6 +39,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           ) : (
             "Hubungi admin untuk berlangganan."
           )}
+        </p>
+        <p className="mt-2 text-center text-xs">
+          <Link href="/" className="text-slate-500 hover:text-slate-700 hover:underline">
+            ← Kembali ke beranda
+          </Link>
         </p>
       </div>
     </div>

@@ -3,7 +3,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/session";
 
-const PUBLIC = ["/login", "/api/auth/login", "/syarat", "/privasi"];
+const PUBLIC = ["/login", "/landing", "/api/auth/login", "/syarat", "/privasi"];
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
@@ -17,9 +17,11 @@ export async function proxy(req: NextRequest) {
 
   const claims = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   if (!claims) {
+    // Pengunjung yang belum login melihat landing page di "/" (URL tidak berubah).
+    if (pathname === "/") return NextResponse.rewrite(new URL("/landing", req.url));
     if (isApi) return NextResponse.json({ error: "Silakan login dulu." }, { status: 401 });
     const url = new URL("/login", req.url);
-    if (pathname !== "/") url.searchParams.set("next", pathname + search);
+    url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);
   }
 
