@@ -67,7 +67,13 @@ export async function startSession(u: User): Promise<void> {
   });
 }
 
+/** Keluar: naikkan session_version agar token ini (dan salinannya) tidak berlaku lagi, lalu hapus cookie. */
 export async function endSession(): Promise<void> {
+  const user = await currentUser();
+  if (user) {
+    const db = await getDb();
+    await db.update(users).set({ sessionVersion: user.sessionVersion + 1 }).where(eq(users.id, user.id));
+  }
   const jar = await cookies();
   jar.delete(SESSION_COOKIE);
 }
