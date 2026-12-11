@@ -60,7 +60,7 @@ export function pageSizeCandidates(maxLimit: number): number[] {
 }
 
 export function buildSnippet(params: FetchParams, target: number, pageLimit: number): string {
-  return `// Shopee Radar — jalankan di Console pada tab affiliate.shopee.co.id (dalam keadaan login)
+  return `// Radar Toko — jalankan di Console pada tab affiliate.shopee.co.id (dalam keadaan login)
 (async () => {
   const BASE = ${JSON.stringify(API_BASE)};
   const PARAMS = ${JSON.stringify(params)};
@@ -69,11 +69,11 @@ export function buildSnippet(params: FetchParams, target: number, pageLimit: num
   const TARGET = ${target};
   const SIZES = ${JSON.stringify(pageSizeCandidates(pageLimit))};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const log = (...a) => console.log("[Shopee Radar]", ...a);
+  const log = (...a) => console.log("[Radar Toko]", ...a);
 
-  const S = (window.__shopeeRadar = { list: [], seen: new Set(), total: null, done: false });
+  const S = (window.__radarToko = { list: [], seen: new Set(), total: null, done: false });
   // Bisa dipanggil manual kapan saja untuk mengunduh data yang sudah terkumpul:
-  window.shopeeRadarDownload = () => {
+  window.radarTokoDownload = () => {
     const out = { list: S.list, page_offset: 0, page_limit: S.list.length, total_count: S.total, params: PARAMS, label: LABEL, fetched_at: new Date().toISOString(), complete: S.done };
     const text = JSON.stringify(out);
     const a = document.createElement("a");
@@ -144,7 +144,7 @@ export function buildSnippet(params: FetchParams, target: number, pageLimit: num
 
   S.done = !failed;
   if (failed) log("Berhenti karena error. Data yang sudah terkumpul tetap diunduh.");
-  if (S.list.length) window.shopeeRadarDownload();
+  if (S.list.length) window.radarTokoDownload();
   else log("Tidak ada data. Pastikan Anda login di affiliate.shopee.co.id.");
 })();`;
 }

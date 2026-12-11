@@ -27,7 +27,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
         <div className="mt-auto border-t border-slate-800 px-5 py-4 text-[11px] leading-relaxed text-slate-500">
           <div className="truncate text-slate-300" title={user.email}>{user.email}</div>
           <div className="mb-2">{user.role === "admin" ? "Admin" : "Pelanggan"}</div>
-          <LogoutButton className="text-orange-400 hover:underline" />
+          <LogoutButton className="flex w-full items-center justify-center gap-2 rounded-md bg-slate-800 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-red-600 hover:text-white disabled:opacity-50" />
         </div>
       </aside>
 

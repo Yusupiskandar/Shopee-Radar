@@ -1,4 +1,4 @@
-# Shopee Radar
+# Radar Toko
 
 Riset produk affiliate dengan akun login: admin mengunggah data, pelanggan (sewa) hanya melihat.
 Rencana lengkap: [docs/RENCANA-SAAS.md](docs/RENCANA-SAAS.md).

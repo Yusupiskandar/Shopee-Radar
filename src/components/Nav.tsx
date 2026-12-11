@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 
 export type NavUser = { email: string; role: "admin" | "customer"; video: boolean; active: boolean };
 
@@ -69,28 +70,41 @@ export function TopNav({ user }: { user: NavUser }) {
         Dashboard <span className="mx-1.5 text-slate-300">/</span>
         <span className="font-medium text-slate-900">{current}</span>
       </div>
-      <div className="ml-auto flex items-center gap-1 lg:hidden">
-        {list.map((n) => (
-          <Link key={n.label} href={n.href!} className={`rounded-md px-2.5 py-1 text-xs ${isCurrent(n.href, path) ? "bg-slate-900 text-white" : "text-slate-600"}`}>
-            {n.label}
-          </Link>
-        ))}
-        <LogoutButton className="rounded-md px-2.5 py-1 text-xs text-slate-600" />
+      <div className="ml-auto flex items-center gap-1">
+        <div className="flex items-center gap-1 lg:hidden">
+          {list.map((n) => (
+            <Link key={n.label} href={n.href!} className={`rounded-md px-2.5 py-1 text-xs ${isCurrent(n.href, path) ? "bg-slate-900 text-white" : "text-slate-600"}`}>
+              {n.label}
+            </Link>
+          ))}
+        </div>
+        <LogoutButton className="ml-1 flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50" />
       </div>
     </>
   );
 }
 
+const LOGOUT_ICON = "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9";
+
 export function LogoutButton({ className }: { className?: string }) {
+  const [busy, setBusy] = useState(false);
   return (
     <button
+      type="button"
       className={className}
+      disabled={busy}
       onClick={async () => {
-        await fetch("/api/auth/logout", { method: "POST" });
-        location.href = "/login";
+        if (!confirm("Keluar dari akun ini?")) return;
+        setBusy(true);
+        try {
+          await fetch("/api/auth/logout", { method: "POST" });
+        } finally {
+          location.href = "/login";
+        }
       }}
     >
-      Keluar
+      <Icon d={LOGOUT_ICON} />
+      <span>{busy ? "Keluar…" : "Keluar"}</span>
     </button>
   );
 }

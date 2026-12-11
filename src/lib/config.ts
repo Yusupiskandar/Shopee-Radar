@@ -1,6 +1,6 @@
 // Setelan aplikasi dari env (dibaca di server). Lihat .env.example.
 export const config = {
-  appName: process.env.APP_NAME || "Shopee Radar",
+  appName: process.env.APP_NAME || "Radar Toko",
   /** Nomor WhatsApp admin, format internasional tanpa + (mis. 6281234567890). */
   whatsapp: process.env.WHATSAPP_NUMBER || "",
   /** Teks harga sewa, mis. "Rp50.000 / 30 hari". */

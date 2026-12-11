@@ -110,7 +110,7 @@ export default function FetchHelper() {
               <li>File <code className="rounded bg-slate-100 px-1">shopee-offer-….json</code> akan terunduh. Upload file itu di panel <b>Payload</b> di bawah. Ulangi untuk daftar/kategori lain; semua file bisa digabung lalu disaring di <b>Kriteria</b>.</li>
             </ol>
             <p className="text-[11px] leading-relaxed text-slate-400">
-              Script mencoba page_limit terbesar yang diterima server (turun bertahap sampai 20), lalu lanjut halaman demi halaman dengan jeda 0,7–1,5 detik. Kalau koneksi putus, script mencoba ulang 5 kali. Kalau tetap gagal, data yang sudah terkumpul diunduh sebagai file <code className="rounded bg-slate-100 px-1">…-sebagian.json</code>. Selama tab belum ditutup, ketik <code className="rounded bg-slate-100 px-1">shopeeRadarDownload()</code> di Console untuk mengunduh data yang sudah terkumpul kapan saja.
+              Script mencoba page_limit terbesar yang diterima server (turun bertahap sampai 20), lalu lanjut halaman demi halaman dengan jeda 0,7–1,5 detik. Kalau koneksi putus, script mencoba ulang 5 kali. Kalau tetap gagal, data yang sudah terkumpul diunduh sebagai file <code className="rounded bg-slate-100 px-1">…-sebagian.json</code>. Selama tab belum ditutup, ketik <code className="rounded bg-slate-100 px-1">radarTokoDownload()</code> di Console untuk mengunduh data yang sudah terkumpul kapan saja.
             </p>
           </div>
           <div className="relative lg:col-span-3">
