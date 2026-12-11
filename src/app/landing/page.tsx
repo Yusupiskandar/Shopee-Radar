@@ -262,7 +262,13 @@ export default function Landing() {
               <h3 className="text-lg font-semibold">Langganan {app}</h3>
               <span className="rounded-full bg-accent-500 px-3 py-1 text-[11px] font-semibold text-white shadow-lg shadow-accent-500/30">Semua fitur</span>
             </div>
-            <p className="mt-6 text-4xl font-bold text-ink">{config.priceText || "Hubungi admin"}</p>
+            {config.priceText && config.priceOldText && (
+              <p className="mt-6 flex items-center gap-2">
+                <span className="text-lg font-semibold text-slate-400 line-through decoration-2 decoration-rose-500">{config.priceOldText}</span>
+                <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-600">Harga promo</span>
+              </p>
+            )}
+            <p className={`${config.priceText && config.priceOldText ? "mt-1" : "mt-6"} text-4xl font-bold text-ink`}>{config.priceText || "Hubungi admin"}</p>
             <p className="mt-1 text-sm text-slate-500">{config.priceText ? "Bayar per periode, tanpa kontrak." : "Tanyakan harga terbaru lewat WhatsApp."}</p>
             <ul className="mt-8 space-y-3">
               {PLAN_POINTS.map((t) => (
