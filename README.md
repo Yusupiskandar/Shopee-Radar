@@ -24,7 +24,7 @@ PGlite hanya bisa dibuka satu proses: jalankan `admin:create` / `db:migrate` saa
 
 - Satu sesi aktif per akun: login di perangkat baru mengeluarkan perangkat lama.
 - Link affiliate (`long_link`) tidak pernah disimpan maupun dikirim ke pelanggan.
-- Kriteria tersimpan per akun. Ekspor CSV pelanggan: hanya produk lolos, maksimal `CUSTOMER_EXPORT_LIMIT` baris.
+- Kriteria tersimpan per akun. Ekspor CSV hanya untuk admin; pelanggan tidak melihat tombol Export.
 
 ## Database
 

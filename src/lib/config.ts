@@ -12,7 +12,6 @@ export const config = {
   /** Menu Buat Video butuh ffmpeg/Chrome lokal: matikan di versi online (FEATURE_VIDEO=false). */
   featureVideo: process.env.FEATURE_VIDEO !== "false",
   /** Batas baris ekspor CSV untuk pelanggan (0 = ekspor dimatikan). Admin tidak dibatasi. */
-  customerExportLimit: Number(process.env.CUSTOMER_EXPORT_LIMIT ?? 50),
 };
 
 export function waLink(text: string): string {

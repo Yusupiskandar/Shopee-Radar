@@ -16,7 +16,6 @@ export default async function Page() {
     <ClientDashboard
       role={user.role}
       initialCriteria={(s?.criteria as Partial<Criteria>) ?? null}
-      exportLimit={Math.max(0, config.customerExportLimit)}
       daysLeft={daysLeft}
       appName={config.appName}
     />

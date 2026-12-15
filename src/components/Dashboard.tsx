@@ -30,8 +30,6 @@ type SortKey = "score" | "ageMonths" | "sold30" | "soldTotal" | "price" | "commi
 export type DashboardProps = {
   role: "admin" | "customer";
   initialCriteria: Partial<Criteria> | null;
-  /** Batas baris ekspor CSV untuk pelanggan (0 = tidak bisa ekspor). Admin tidak dibatasi. */
-  exportLimit: number;
   /** Sisa hari sewa (pelanggan), untuk banner pengingat. */
   daysLeft: number | null;
   appName: string;
@@ -41,7 +39,7 @@ const DAY_SEC = 86400;
 /** Baris tabel yang dirender per tahap; sisanya menyusul saat di-scroll (ribuan baris sekaligus bikin patah-patah). */
 const PAGE = 100;
 
-export default function Dashboard({ role, initialCriteria, exportLimit, daysLeft, appName }: DashboardProps) {
+export default function Dashboard({ role, initialCriteria, daysLeft, appName }: DashboardProps) {
   const isAdmin = role === "admin";
   const [products, setProducts] = useState<Product[]>([]);
   const [loadState, setLoadState] = useState<{ kind: "loading" | "ok" | "err"; text?: string }>({ kind: "loading" });
@@ -164,21 +162,15 @@ export default function Dashboard({ role, initialCriteria, exportLimit, daysLeft
     [rows],
   );
 
-  // Pelanggan: ekspor hanya produk yang lolos semua kriteria, dibatasi exportLimit baris.
-  const exportRows = useMemo(
-    () => (isAdmin ? visible : visible.filter((r) => r.check.score === 3).slice(0, exportLimit)),
-    [isAdmin, visible, exportLimit],
-  );
-  const canExport = isAdmin || exportLimit > 0;
-
+  // Ekspor CSV khusus admin: berisi baris yang sedang tampil di tab aktif.
   function exportCsv() {
-    const blob = new Blob(["﻿" + toCsv(exportRows)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob(["﻿" + toCsv(visible)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     const d = new Date();
     const tanggal = `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
     const tabName = tab === "lolos" ? "Lolos" : tab === "hampir" ? "Hampir" : "Semua";
-    a.download = `${appName} - ${isAdmin ? tabName : "Lolos"} - ${exportRows.length} produk - ${tanggal}.csv`;
+    a.download = `${appName} - ${tabName} - ${visible.length} produk - ${tanggal}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
@@ -454,15 +446,10 @@ export default function Dashboard({ role, initialCriteria, exportLimit, daysLeft
                 ))}
               </div>
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari produk / toko…" className="input max-w-xs flex-1" />
-              {canExport && (
-              <button
-                className="btn ml-auto"
-                onClick={exportCsv}
-                disabled={exportRows.length === 0}
-                title={isAdmin ? undefined : `Ekspor berisi produk yang lolos semua kriteria, maksimal ${exportLimit} baris.`}
-              >
-                {isAdmin ? "Export CSV" : `Export CSV (lolos, maks. ${exportLimit})`}
-              </button>
+              {isAdmin && (
+                <button className="btn ml-auto" onClick={exportCsv} disabled={visible.length === 0}>
+                  Export CSV
+                </button>
               )}
             </div>
             {/* Tabel punya area scroll sendiri agar baris judul kolom bisa menempel (sticky) di atas. */}
