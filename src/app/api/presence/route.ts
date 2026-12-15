@@ -15,7 +15,13 @@ export async function POST(req: NextRequest) {
   const id = typeof body.id === "string" && ID_RE.test(body.id) ? body.id : null;
   if (!id) return new NextResponse(null, { status: 400 });
 
-  if (body.leave === true) leave(id);
-  else touch(id, !!(await verifySession(req.cookies.get(SESSION_COOKIE)?.value)));
+  if (body.leave === true) {
+    leave(id);
+  } else {
+    const claims = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
+    // Admin tidak ikut dihitung; hapus juga entri tab ini kalau tadi tercatat sebagai tamu (sebelum login).
+    if (claims?.role === "admin") leave(id);
+    else touch(id, !!claims);
+  }
   return new NextResponse(null, { status: 204 });
 }

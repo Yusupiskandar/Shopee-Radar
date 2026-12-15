@@ -73,7 +73,7 @@ export function OnlineBadge() {
   return (
     <span
       className="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700"
-      title={`${s.members} login · ${s.guests} tamu (dihitung per tab, termasuk Anda)`}
+      title={`${s.members} login · ${s.guests} tamu (dihitung per tab, admin tidak termasuk)`}
     >
       <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
       {s.total} online
