@@ -3,7 +3,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/session";
 
-const PUBLIC = ["/login", "/landing", "/api/auth/login", "/syarat", "/privasi"];
+const PUBLIC = ["/login", "/landing", "/api/auth/login", "/api/presence", "/syarat", "/privasi"];
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

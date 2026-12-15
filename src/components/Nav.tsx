@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { OnlineBadge } from "./Presence";
 
 export type NavUser = { email: string; role: "admin" | "customer"; video: boolean; active: boolean };
 
@@ -71,6 +72,7 @@ export function TopNav({ user }: { user: NavUser }) {
         <span className="font-medium text-slate-900">{current}</span>
       </div>
       <div className="ml-auto flex items-center gap-1">
+        {user.role === "admin" && <OnlineBadge />}
         <div className="flex items-center gap-1 lg:hidden">
           {list.map((n) => (
             <Link key={n.label} href={n.href!} className={`rounded-md px-2.5 py-1 text-xs ${isCurrent(n.href, path) ? "bg-slate-900 text-white" : "text-slate-600"}`}>
