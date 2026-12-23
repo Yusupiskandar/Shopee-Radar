@@ -14,6 +14,7 @@ export const CATEGORY_NAMES: Record<string, string> = {
   "100010": "Elektronik",
   "100014": "Fashion Muslim",
   "100017": "Pakaian Wanita",
+  "100630": "Kecantikan",
   "100633": "Bayi & Anak",
   "100636": "Perlengkapan Rumah",
   "100638": "Buku & Alat Tulis",
