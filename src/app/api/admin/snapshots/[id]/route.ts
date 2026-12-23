@@ -23,11 +23,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const b = (await req.json().catch(() => ({}))) as { products?: unknown };
   if (!Array.isArray(b.products)) return jsonError(400, "Kirim { products: [...] }.");
   if (b.products.length > MAX_CHUNK) return jsonError(413, `Maksimal ${MAX_CHUNK} produk per kiriman.`);
-  const db = await getDb();
-  const [s] = await db.select({ id: snapshots.id }).from(snapshots).where(eq(snapshots.id, id)).limit(1);
-  if (!s) return jsonError(404, "Snapshot tidak ditemukan.");
-  const saved = await saveChunk(id, b.products);
-  return NextResponse.json({ saved });
+  try {
+    const db = await getDb();
+    const [s] = await db.select({ id: snapshots.id }).from(snapshots).where(eq(snapshots.id, id)).limit(1);
+    if (!s) return jsonError(404, "Snapshot tidak ditemukan.");
+    const saved = await saveChunk(id, b.products);
+    return NextResponse.json({ saved });
+  } catch (e) {
+    // Khusus admin: tampilkan pesan aslinya supaya penyebab gagal simpan terlihat di log unggahan.
+    console.error("[snapshots/chunk]", e);
+    return jsonError(500, `Gagal menyimpan produk: ${errorText(e)}`);
+  }
+}
+
+function errorText(e: unknown): string {
+  const err = e as { message?: string; cause?: { message?: string } };
+  return [err?.message, err?.cause?.message].filter(Boolean).join(" · ").slice(0, 500) || String(e);
 }
 
 /** Hapus snapshot beserta riwayatnya. Produk yang terakhir diperbarui oleh snapshot ini ikut dihapus. */

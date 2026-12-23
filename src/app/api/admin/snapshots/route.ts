@@ -27,17 +27,25 @@ export async function POST(req: Request) {
   };
   const fetched = b.fetchedAt ? new Date(b.fetchedAt) : new Date();
   if (Number.isNaN(fetched.getTime())) return jsonError(400, "Tanggal fetched_at tidak valid.");
-  const db = await getDb();
-  const [row] = await db
-    .insert(snapshots)
-    .values({
-      label: String(b.label ?? "").slice(0, 200),
-      listType: String(b.listType ?? "").slice(0, 10),
-      categoryId: String(b.categoryId ?? "").slice(0, 40),
-      totalCount: Number.isFinite(b.totalCount) ? Math.round(b.totalCount!) : null,
-      fetchedAt: fetched,
-      uploadedBy: g.user.id,
-    })
-    .returning();
-  return NextResponse.json({ snapshot: row });
+  try {
+    const db = await getDb();
+    const [row] = await db
+      .insert(snapshots)
+      .values({
+        label: String(b.label ?? "").slice(0, 200),
+        listType: String(b.listType ?? "").slice(0, 10),
+        categoryId: String(b.categoryId ?? "").slice(0, 40),
+        totalCount: Number.isFinite(b.totalCount) ? Math.round(b.totalCount!) : null,
+        fetchedAt: fetched,
+        uploadedBy: g.user.id,
+      })
+      .returning();
+    return NextResponse.json({ snapshot: row });
+  } catch (e) {
+    // Khusus admin: tampilkan pesan aslinya supaya penyebab gagal simpan terlihat di log unggahan.
+    console.error("[snapshots/create]", e);
+    const err = e as { message?: string; cause?: { message?: string } };
+    const msg = [err?.message, err?.cause?.message].filter(Boolean).join(" · ").slice(0, 500) || String(e);
+    return jsonError(500, `Gagal membuat snapshot: ${msg}`);
+  }
 }
