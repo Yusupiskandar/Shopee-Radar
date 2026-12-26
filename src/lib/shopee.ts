@@ -11,6 +11,7 @@ export const LIST_TYPES: Record<string, string> = {
 
 /** Kategori utama Shopee (match_id = catid produk). Tambahkan di sini bila menemukan ID baru. */
 export const CATEGORY_NAMES: Record<string, string> = {
+  "100001": "Kesehatan",
   "100010": "Elektronik",
   "100014": "Fashion Muslim",
   "100017": "Pakaian Wanita",
